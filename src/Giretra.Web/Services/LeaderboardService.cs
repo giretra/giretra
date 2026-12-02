@@ -19,7 +19,7 @@ public sealed class LeaderboardService : ILeaderboardService
         _db = db;
     }
 
-    public async Task<LeaderboardResponse> GetLeaderboardAsync()
+    public async Task<LeaderboardResponse> GetLeaderboardAsync(bool includePlayerCount = false)
     {
         var players = await GetPlayerEntriesAsync();
         var topAchievers = await GetTopAchieversAsync();
@@ -30,7 +30,8 @@ public sealed class LeaderboardService : ILeaderboardService
             Players = players,
             TopAchievers = topAchievers,
             Bots = bots,
-            PlayerCount = players.Count,
+            // Real total (not capped by MaxPlayerEntries), and only when the caller may see it
+            PlayerCount = includePlayerCount ? await RankedHumans().CountAsync() : null,
             BotCount = bots.Count,
         };
     }
@@ -86,11 +87,13 @@ public sealed class LeaderboardService : ILeaderboardService
         };
     }
 
+    private IQueryable<Player> RankedHumans()
+        => _db.Players.Where(p => p.PlayerType != PlayerType.Bot && p.GamesPlayed >= MinGamesForRanking);
+
     private async Task<IReadOnlyList<LeaderboardPlayerEntry>> GetPlayerEntriesAsync()
     {
-        var topHumans = await _db.Players
+        var topHumans = await RankedHumans()
             .Include(p => p.User)
-            .Where(p => p.PlayerType != PlayerType.Bot && p.GamesPlayed >= MinGamesForRanking)
             .OrderByDescending(p => p.EloRating)
             .ThenByDescending(p => p.GamesWon)
             .Take(MaxPlayerEntries)

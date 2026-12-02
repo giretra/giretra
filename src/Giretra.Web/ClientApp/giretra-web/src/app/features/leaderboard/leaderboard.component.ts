@@ -31,8 +31,8 @@ import { PlayerProfilePopupComponent } from '../../shared/components/player-prof
         </div>
       } @else {
         <div class="grid grid-cols-12 gap-6">
-          <!-- KPI tiles -->
-          <div class="col-span-12 md:col-span-4">
+          <!-- KPI tiles (the player count is moderator-only: the API omits it for everyone else) -->
+          <div class="col-span-12" [class]="showPlayerCount() ? 'md:col-span-4' : 'md:col-span-6'">
             <section class="g-card tile tile-me">
               <div class="tile-text">
                 <span class="tile-label">{{ t('leaderboard.yourRanking') }}</span>
@@ -47,16 +47,18 @@ import { PlayerProfilePopupComponent } from '../../shared/components/player-prof
               <i class="pi pi-trophy tile-icon"></i>
             </section>
           </div>
-          <div class="col-span-6 md:col-span-4">
-            <section class="g-card tile">
-              <div class="tile-text">
-                <span class="tile-label">{{ t('leaderboard.players') }}</span>
-                <span class="tile-value">{{ playerCount() }}</span>
-              </div>
-              <i class="pi pi-users tile-icon"></i>
-            </section>
-          </div>
-          <div class="col-span-6 md:col-span-4">
+          @if (showPlayerCount()) {
+            <div class="col-span-6 md:col-span-4">
+              <section class="g-card tile">
+                <div class="tile-text">
+                  <span class="tile-label">{{ t('leaderboard.players') }}</span>
+                  <span class="tile-value">{{ playerCount() }}</span>
+                </div>
+                <i class="pi pi-users tile-icon"></i>
+              </section>
+            </div>
+          }
+          <div [class]="showPlayerCount() ? 'col-span-6 md:col-span-4' : 'col-span-12 md:col-span-6'">
             <section class="g-card tile">
               <div class="tile-text">
                 <span class="tile-label">{{ t('leaderboard.bots') }}</span>
@@ -247,7 +249,8 @@ export class LeaderboardComponent implements OnInit {
   readonly players = signal<LeaderboardPlayerEntry[]>([]);
   readonly achievers = signal<LeaderboardAchieverEntry[]>([]);
   readonly bots = signal<LeaderboardBotEntry[]>([]);
-  readonly playerCount = signal<number>(0);
+  readonly playerCount = signal<number | null>(null);
+  readonly showPlayerCount = computed(() => this.playerCount() !== null);
   readonly botCount = signal<number>(0);
   readonly loading = signal<boolean>(true);
   readonly profileData = signal<PlayerProfileResponse | null>(null);
@@ -264,7 +267,7 @@ export class LeaderboardComponent implements OnInit {
         this.players.set(res.players.slice(0, 15));
         this.achievers.set(res.topAchievers);
         this.bots.set(res.bots);
-        this.playerCount.set(res.playerCount);
+        this.playerCount.set(res.playerCount ?? null);
         this.botCount.set(res.botCount);
         this.loading.set(false);
       },

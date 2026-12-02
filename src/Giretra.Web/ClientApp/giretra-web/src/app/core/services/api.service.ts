@@ -485,7 +485,8 @@ export interface LeaderboardResponse {
   players: LeaderboardPlayerEntry[];
   topAchievers: LeaderboardAchieverEntry[];
   bots: LeaderboardBotEntry[];
-  playerCount: number;
+  /** Moderator-only; null for everyone else. */
+  playerCount: number | null;
   botCount: number;
 }
 

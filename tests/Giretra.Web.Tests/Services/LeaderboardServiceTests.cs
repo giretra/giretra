@@ -28,7 +28,7 @@ public sealed class LeaderboardServiceTests : IDisposable
     [Fact]
     public async Task GetLeaderboard_EmptyDatabase_ReturnsBothListsEmpty()
     {
-        var result = await _service.GetLeaderboardAsync();
+        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
 
         Assert.Empty(result.Players);
         Assert.Empty(result.Bots);
@@ -80,7 +80,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddHuman("Zero", rating: 1700, gamesPlayed: 0, gamesWon: 0);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync();
+        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
 
         Assert.Single(result.Players);
         Assert.Equal("Eligible", result.Players[0].DisplayName);
@@ -94,10 +94,11 @@ public sealed class LeaderboardServiceTests : IDisposable
             AddHuman($"Player{i}", rating: 1000 + i, gamesPlayed: 10, gamesWon: 5);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync();
+        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
 
         Assert.Equal(100, result.Players.Count);
-        Assert.Equal(100, result.PlayerCount);
+        // The count is the real total, not capped by the list size
+        Assert.Equal(110, result.PlayerCount);
         // Highest rated should be first
         Assert.Equal("Player109", result.Players[0].DisplayName);
     }
@@ -395,6 +396,18 @@ public sealed class LeaderboardServiceTests : IDisposable
     #region Counts
 
     [Fact]
+    public async Task GetLeaderboard_PlayerCountOmittedByDefault()
+    {
+        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync();
+
+        Assert.Single(result.Players);
+        Assert.Null(result.PlayerCount);
+    }
+
+    [Fact]
     public async Task GetLeaderboard_CountsMatchListLengths()
     {
         AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
@@ -402,7 +415,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddBot("Bot1", rating: 1500, gamesPlayed: 10, gamesWon: 5);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync();
+        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
 
         Assert.Equal(result.Players.Count, result.PlayerCount);
         Assert.Equal(result.Bots.Count, result.BotCount);
@@ -497,7 +510,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddBot("Bot2", rating: 1600, gamesPlayed: 10, gamesWon: 6);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync();
+        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
 
         Assert.Empty(result.Players);
         Assert.Equal(0, result.PlayerCount);
@@ -511,7 +524,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync();
+        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
 
         Assert.Single(result.Players);
         Assert.Equal(1, result.PlayerCount);
