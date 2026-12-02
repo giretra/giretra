@@ -6,7 +6,7 @@ This folder contains the Docker Compose setup for running PostgreSQL and Keycloa
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.yml` | PostgreSQL 17 + Keycloak 26.1 |
+| `docker-compose.yml` | PostgreSQL 17 + Keycloak 26.8.2 |
 | `init-db.sql` | Creates `keycloak` and `giretra` databases with dedicated users |
 | `.env.example` | Template for secrets and social provider credentials |
 | `keycloak/realm-export.json` | Auto-imports the `giretra` realm with clients and roles |
