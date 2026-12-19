@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:17
     container_name: giretra-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: giretra_admin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -23,6 +24,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     container_name: giretra-keycloak
+    restart: unless-stopped
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
