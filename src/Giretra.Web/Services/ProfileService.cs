@@ -6,9 +6,6 @@ using Giretra.Web.Repositories;
 using Giretra.Web.Validation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.Processing;
 using PlayerPosition = Giretra.Core.Players.PlayerPosition;
 
 namespace Giretra.Web.Services;
@@ -275,21 +272,12 @@ public sealed class ProfileService : IProfileService
 
     private static async Task<byte[]> ConvertToWebPAsync(IFormFile file)
     {
-        await using var inputStream = file.OpenReadStream();
-        using var image = await Image.LoadAsync(inputStream);
+        // Buffer first: the decoder reads synchronously, which the request stream may not allow.
+        using var buffer = new MemoryStream();
+        await using (var inputStream = file.OpenReadStream())
+            await inputStream.CopyToAsync(buffer);
+        buffer.Position = 0;
 
-        // Resize if larger than MaxDimension, preserving aspect ratio
-        if (image.Width > MaxDimension || image.Height > MaxDimension)
-        {
-            image.Mutate(x => x.Resize(new ResizeOptions
-            {
-                Size = new Size(MaxDimension, MaxDimension),
-                Mode = ResizeMode.Max
-            }));
-        }
-
-        using var output = new MemoryStream();
-        await image.SaveAsync(output, new WebpEncoder { Quality = WebPQuality });
-        return output.ToArray();
+        return AvatarImageConverter.ConvertToWebP(buffer, MaxDimension, WebPQuality);
     }
 }
