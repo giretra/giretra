@@ -1,7 +1,5 @@
-using Giretra.Web.Auth;
 using Giretra.Web.Models.Responses;
 using Giretra.Web.Services;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Giretra.Web.Controllers;
@@ -11,21 +9,27 @@ namespace Giretra.Web.Controllers;
 public class LeaderboardController : ControllerBase
 {
     private readonly ILeaderboardService _leaderboardService;
-    private readonly IAuthorizationService _authorization;
 
-    public LeaderboardController(ILeaderboardService leaderboardService, IAuthorizationService authorization)
+    public LeaderboardController(ILeaderboardService leaderboardService)
     {
         _leaderboardService = leaderboardService;
-        _authorization = authorization;
     }
 
     [HttpGet]
     public async Task<ActionResult<LeaderboardResponse>> GetLeaderboard()
     {
-        // The total player count is moderator-only; everyone else gets null
-        var isModerator = (await _authorization.AuthorizeAsync(User, AuthPolicies.Moderator)).Succeeded;
-        var result = await _leaderboardService.GetLeaderboardAsync(includePlayerCount: isModerator);
+        // Signed-in callers also get their own rank and neighbours
+        var user = HttpContext.Items["GiretraUser"] as Giretra.Model.Entities.User;
+        var result = await _leaderboardService.GetLeaderboardAsync(user?.Id);
         return Ok(result);
+    }
+
+    [HttpGet("players")]
+    public async Task<ActionResult<IReadOnlyList<LeaderboardPlayerEntry>>> GetPlayers(
+        [FromQuery] int offset = 0,
+        [FromQuery] int take = 20)
+    {
+        return Ok(await _leaderboardService.GetPlayersPageAsync(offset, take));
     }
 
     [HttpGet("players/{playerId:guid}")]

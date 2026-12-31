@@ -28,7 +28,7 @@ public sealed class LeaderboardServiceTests : IDisposable
     [Fact]
     public async Task GetLeaderboard_EmptyDatabase_ReturnsBothListsEmpty()
     {
-        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
+        var result = await _service.GetLeaderboardAsync();
 
         Assert.Empty(result.Players);
         Assert.Empty(result.Bots);
@@ -80,7 +80,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddHuman("Zero", rating: 1700, gamesPlayed: 0, gamesWon: 0);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
+        var result = await _service.GetLeaderboardAsync();
 
         Assert.Single(result.Players);
         Assert.Equal("Eligible", result.Players[0].DisplayName);
@@ -88,20 +88,166 @@ public sealed class LeaderboardServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetLeaderboard_MaxTop100Players()
+    public async Task GetLeaderboard_ReturnsFirstPageAndRealTotal()
     {
         for (var i = 0; i < 110; i++)
             AddHuman($"Player{i}", rating: 1000 + i, gamesPlayed: 10, gamesWon: 5);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
+        var result = await _service.GetLeaderboardAsync();
 
-        Assert.Equal(100, result.Players.Count);
-        // The count is the real total, not capped by the list size
+        Assert.Equal(20, result.Players.Count);
+        // The count is the real total, not limited by the page size
         Assert.Equal(110, result.PlayerCount);
         // Highest rated should be first
         Assert.Equal("Player109", result.Players[0].DisplayName);
     }
+
+    [Fact]
+    public async Task GetPlayersPage_ContinuesRanksPastTheFirstPage()
+    {
+        for (var i = 0; i < 45; i++)
+            AddHuman($"Player{i}", rating: 1000 + i, gamesPlayed: 10, gamesWon: 5);
+        await _db.SaveChangesAsync();
+
+        var second = await _service.GetPlayersPageAsync(offset: 20, take: 20);
+        var last = await _service.GetPlayersPageAsync(offset: 40, take: 20);
+
+        Assert.Equal(20, second.Count);
+        Assert.Equal(21, second[0].Rank);
+        Assert.Equal("Player24", second[0].DisplayName);
+        Assert.Equal(5, last.Count);
+        Assert.Equal(45, last[^1].Rank);
+        Assert.Equal("Player0", last[^1].DisplayName);
+    }
+
+    [Fact]
+    public async Task GetPlayersPage_ClampsOutOfRangeArguments()
+    {
+        for (var i = 0; i < 60; i++)
+            AddHuman($"Player{i}", rating: 1000 + i, gamesPlayed: 10, gamesWon: 5);
+        await _db.SaveChangesAsync();
+
+        var page = await _service.GetPlayersPageAsync(offset: -5, take: 500);
+
+        Assert.Equal(50, page.Count);
+        Assert.Equal(1, page[0].Rank);
+    }
+
+    #endregion
+
+    #region Viewer standing
+
+    [Fact]
+    public async Task GetLeaderboard_NoUser_HasNoViewerStanding()
+    {
+        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync();
+
+        Assert.Null(result.Me);
+        Assert.Empty(result.Around);
+    }
+
+    [Fact]
+    public async Task GetLeaderboard_ViewerBeyondFirstPage_GetsRealRankAndNeighbours()
+    {
+        Player? viewer = null;
+        for (var i = 0; i < 110; i++)
+        {
+            var p = AddHuman($"Player{i}", rating: 1000 + i, gamesPlayed: 10, gamesWon: 5);
+            if (i == 9) viewer = p;
+        }
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync(viewer!.UserId);
+
+        // Player109 is rank 1, so Player9 is rank 101
+        Assert.NotNull(result.Me);
+        Assert.Equal(101, result.Me.Rank);
+        Assert.Equal(viewer.Id, result.Me.PlayerId);
+        Assert.Equal(1009, result.Me.Rating);
+        Assert.Equal([99, 100, 101, 102, 103], result.Around.Select(e => e.Rank));
+        Assert.Equal(viewer.Id, result.Around[2].PlayerId);
+        Assert.Equal("Player11", result.Around[0].DisplayName);
+    }
+
+    [Fact]
+    public async Task GetLeaderboard_ViewerAtTheTop_NeighboursStartAtRankOne()
+    {
+        AddHuman("Carol", rating: 1700, gamesPlayed: 10, gamesWon: 8);
+        var alice = AddHuman("Alice", rating: 1900, gamesPlayed: 10, gamesWon: 7);
+        AddHuman("Bob", rating: 1800, gamesPlayed: 10, gamesWon: 6);
+        AddHuman("Dan", rating: 1600, gamesPlayed: 10, gamesWon: 6);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync(alice.UserId);
+
+        Assert.Equal(1, result.Me!.Rank);
+        Assert.Equal(["Alice", "Bob", "Carol"], result.Around.Select(e => e.DisplayName));
+    }
+
+    [Fact]
+    public async Task GetLeaderboard_ViewerTiedOnRating_RankedByGamesWon()
+    {
+        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 8);
+        var bob = AddHuman("Bob", rating: 1800, gamesPlayed: 10, gamesWon: 6);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync(bob.UserId);
+
+        Assert.Equal(2, result.Me!.Rank);
+    }
+
+    [Fact]
+    public async Task GetLeaderboard_ViewerWithTooFewGames_IsUnrankedWithProgress()
+    {
+        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
+        var rookie = AddHuman("Rookie", rating: 1010, gamesPlayed: 1, gamesWon: 1);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync(rookie.UserId);
+
+        Assert.NotNull(result.Me);
+        Assert.Null(result.Me.Rank);
+        Assert.Equal(1, result.Me.GamesPlayed);
+        Assert.Equal(2, result.Me.GamesRequired);
+        Assert.Empty(result.Around);
+    }
+
+    [Fact]
+    public async Task GetLeaderboard_UserWithoutPlayer_IsUnranked()
+    {
+        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync(Guid.NewGuid());
+
+        Assert.NotNull(result.Me);
+        Assert.Null(result.Me.PlayerId);
+        Assert.Null(result.Me.Rank);
+        Assert.Equal(0, result.Me.GamesPlayed);
+    }
+
+    [Fact]
+    public async Task GetLeaderboard_PrivateViewer_StillGetsOwnRank()
+    {
+        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
+        var hidden = AddHuman("Hidden", rating: 1700, gamesPlayed: 10, gamesWon: 5, eloIsPublic: false);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetLeaderboardAsync(hidden.UserId);
+
+        Assert.Equal(2, result.Me!.Rank);
+        // The row itself stays anonymous; the client recognises it by player id
+        Assert.Equal("Anonymous Player", result.Around[1].DisplayName);
+        Assert.Equal(hidden.Id, result.Around[1].PlayerId);
+    }
+
+    #endregion
+
+    #region Player entries
 
     [Fact]
     public async Task GetLeaderboard_PlayerWinRateCalculation()
@@ -396,18 +542,6 @@ public sealed class LeaderboardServiceTests : IDisposable
     #region Counts
 
     [Fact]
-    public async Task GetLeaderboard_PlayerCountOmittedByDefault()
-    {
-        AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
-        await _db.SaveChangesAsync();
-
-        var result = await _service.GetLeaderboardAsync();
-
-        Assert.Single(result.Players);
-        Assert.Null(result.PlayerCount);
-    }
-
-    [Fact]
     public async Task GetLeaderboard_CountsMatchListLengths()
     {
         AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
@@ -415,7 +549,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddBot("Bot1", rating: 1500, gamesPlayed: 10, gamesWon: 5);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
+        var result = await _service.GetLeaderboardAsync();
 
         Assert.Equal(result.Players.Count, result.PlayerCount);
         Assert.Equal(result.Bots.Count, result.BotCount);
@@ -510,7 +644,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddBot("Bot2", rating: 1600, gamesPlayed: 10, gamesWon: 6);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
+        var result = await _service.GetLeaderboardAsync();
 
         Assert.Empty(result.Players);
         Assert.Equal(0, result.PlayerCount);
@@ -524,7 +658,7 @@ public sealed class LeaderboardServiceTests : IDisposable
         AddHuman("Alice", rating: 1800, gamesPlayed: 10, gamesWon: 7);
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetLeaderboardAsync(includePlayerCount: true);
+        var result = await _service.GetLeaderboardAsync();
 
         Assert.Single(result.Players);
         Assert.Equal(1, result.PlayerCount);
@@ -536,7 +670,7 @@ public sealed class LeaderboardServiceTests : IDisposable
 
     #region Helpers
 
-    private void AddHuman(
+    private Player AddHuman(
         string displayName,
         int rating,
         int gamesPlayed,
@@ -568,6 +702,7 @@ public sealed class LeaderboardServiceTests : IDisposable
             GamesWon = gamesWon,
         };
         _db.Players.Add(player);
+        return player;
     }
 
     private void AddAchievements(string displayName, int[] tiers)

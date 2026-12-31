@@ -465,15 +465,18 @@ public sealed class OfflineMatchHistoryService : IMatchHistoryService
 /// </summary>
 public sealed class OfflineLeaderboardService : ILeaderboardService
 {
-    public Task<LeaderboardResponse> GetLeaderboardAsync(bool includePlayerCount = false)
+    public Task<LeaderboardResponse> GetLeaderboardAsync(Guid? userId = null)
         => Task.FromResult(new LeaderboardResponse
         {
             Players = [],
             TopAchievers = [],
             Bots = [],
-            PlayerCount = includePlayerCount ? 0 : null,
+            PlayerCount = 0,
             BotCount = 0,
         });
+
+    public Task<IReadOnlyList<LeaderboardPlayerEntry>> GetPlayersPageAsync(int offset, int take)
+        => Task.FromResult<IReadOnlyList<LeaderboardPlayerEntry>>([]);
 
     public Task<PlayerProfileResponse?> GetPlayerProfileAsync(Guid playerId)
         => Task.FromResult<PlayerProfileResponse?>(null);

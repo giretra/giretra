@@ -481,13 +481,29 @@ export interface LeaderboardBotEntry {
   difficulty: number;
 }
 
+export interface LeaderboardViewerEntry {
+  /** Null when the user has not played yet. */
+  playerId: string | null;
+  /** Null until enough rated games are played. */
+  rank: number | null;
+  rating: number;
+  gamesPlayed: number;
+  winRate: number;
+  gamesRequired: number;
+}
+
 export interface LeaderboardResponse {
+  /** First page of the ranking; further pages come from getLeaderboardPlayers. */
   players: LeaderboardPlayerEntry[];
   topAchievers: LeaderboardAchieverEntry[];
   bots: LeaderboardBotEntry[];
-  /** Moderator-only; null for everyone else. */
-  playerCount: number | null;
+  /** Total number of ranked players, not limited by the page size. */
+  playerCount: number;
   botCount: number;
+  /** The caller's own standing; null when not signed in. */
+  me: LeaderboardViewerEntry | null;
+  /** Rows just above and below the caller, caller included. */
+  around: LeaderboardPlayerEntry[];
 }
 
 export interface AchievementShowcaseResponse {
@@ -1091,6 +1107,12 @@ export class ApiService {
   getLeaderboard(): Observable<LeaderboardResponse> {
     return this.http
       .get<LeaderboardResponse>(`${this.baseUrl}/api/leaderboard`)
+      .pipe(catchError(this.handleError));
+  }
+
+  getLeaderboardPlayers(offset: number, take: number): Observable<LeaderboardPlayerEntry[]> {
+    return this.http
+      .get<LeaderboardPlayerEntry[]>(`${this.baseUrl}/api/leaderboard/players`, { params: { offset, take } })
       .pipe(catchError(this.handleError));
   }
 
