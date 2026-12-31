@@ -1,4 +1,5 @@
 using Giretra.Web.Models;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;

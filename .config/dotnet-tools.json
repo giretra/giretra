@@ -3,7 +3,7 @@
   "isRoot": true,
   "tools": {
     "nswag.consolecore": {
-      "version": "14.7.1",
+      "version": "14.8.0",
       "commands": [
         "nswag"
       ]
