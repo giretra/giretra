@@ -23,7 +23,7 @@
         <PackageReference Include="SkiaSharp" Version="4.159.0" />
         <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
         <!-- Transitive pins: the versions pulled in by default have known vulnerabilities. -->
-        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
         <PackageReference Include="System.Text.Json" Version="11.0.1" />
     </ItemGroup>
 
