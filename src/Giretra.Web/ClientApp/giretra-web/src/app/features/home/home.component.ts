@@ -1,5 +1,5 @@
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, RoomResponse, AiTypeInfo, AiSeat, AchievementShowcaseResponse } from '../../core/services/api.service';
 import { JoinRoomEvent } from './components/room-list/room-list.component';
@@ -213,6 +213,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   private readonly gameState = inject(GameStateService);
   private readonly hub = inject(GameHubService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly transloco = inject(TranslocoService);
   private readonly errorBanner = inject(ErrorBannerService);
 
@@ -236,6 +237,12 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.checkActiveSession();
 
     this.connectToLobby();
+
+    // Other pages (the leaderboard) link here with ?quick=1 to open the quick game dialog
+    if (this.route.snapshot.queryParamMap.has('quick')) {
+      this.showQuickGame.set(true);
+      this.router.navigate([], { queryParams: { quick: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   ngOnDestroy(): void {
